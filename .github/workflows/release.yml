@@ -8,6 +8,11 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # npm Trusted Publishing (OIDC): the job proves its identity with a short-lived
+    # GitHub OIDC token, so no NPM_TOKEN is stored.
+    permissions:
+      contents: read
+      id-token: write
     steps:
     - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
     - uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3.9.1
@@ -18,6 +23,20 @@ jobs:
       run: cp .npmrc.config .npmrc && sed -i 's/_AUTH_TOKEN_/${{ secrets.NODE_AUTH_TOKEN }}/' .npmrc
     - run: yarn
     - run: yarn build
-    - run: npm publish
-      env:
-        NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+    # Trusted Publishing needs npm >= 11.5.1; don't rely on the version bundled with Node
+    - name: Update npm
+      run: |
+        npm install -g npm@^11.5.1
+        npm --version
+    # npm 11 rejects prereleases without an explicit tag; the dist-tag is derived from the version below
+    - name: Publish
+      run: |
+        VERSION="$(node -p "require('./package.json').version")"
+        TAG=latest
+        if [[ "$VERSION" == *-* ]]; then
+          TAG="${VERSION#*-}"; TAG="${TAG%%.*}"
+          # npm rejects semver-like tags (1.0.0-0 -> "0"); a prerelease never takes latest
+          if [[ ! "$TAG" =~ ^[a-z][a-z0-9-]*$ || "$TAG" == latest ]]; then TAG=beta; fi
+        fi
+        # Authenticates via OIDC (Trusted Publishing); provenance is attached automatically
+        npm publish --tag "$TAG"
