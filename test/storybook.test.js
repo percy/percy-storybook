@@ -206,6 +206,36 @@ describe('percy storybook', () => {
     ]));
   });
 
+  it('captures state that depends on focus and blur events', async () => {
+    // eslint-disable-next-line import/no-extraneous-dependencies
+    let { Percy } = await import('@percy/core');
+    spyOn(Percy.prototype, 'snapshot').and.callThrough();
+
+    let stories = JSON.stringify([{ id: '1', kind: 'foo', name: 'bar' }]);
+    let page = [
+      `<script>__STORYBOOK_PREVIEW__ = { async extract() { return ${stories} }, ` +
+        'channel: { emit() {}, on: (a, c) => { if (a === "storyRendered") c(); } } }</script>',
+      `<script>__STORYBOOK_STORY_STORE__ = { raw: () => ${stories} }</script>`,
+      '<input id="field"><p id="events"></p>',
+      '<script>',
+      '  let field = document.getElementById("field");',
+      '  let events = document.getElementById("events");',
+      '  field.addEventListener("focus", () => { events.textContent += "[focus]"; });',
+      '  field.addEventListener("blur", () => { events.textContent += "[blur]"; });',
+      '  field.focus();',
+      '  field.blur();',
+      '</script>'
+    ].join('\n');
+
+    server.reply('/iframe.html', () => [200, 'text/html', page]);
+    server.reply('/iframe.html?id=1&viewMode=story', () => [200, 'text/html', page]);
+
+    await storybook(['http://localhost:8000']);
+
+    let [[{ domSnapshot }]] = Percy.prototype.snapshot.calls.allArgs();
+    expect(domSnapshot.html ?? domSnapshot).toContain('<p id="events">[focus][blur]</p>');
+  });
+
   it('warns but still snapshots when a play function errors (non-blocking)', async () => {
     // The story renders AND its play function reports an error. By default Percy
     // captures the snapshot and warns — it must not reject the build.

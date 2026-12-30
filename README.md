@@ -266,6 +266,23 @@ interaction did not complete, and still takes the snapshot:
 [percy] <story name>: the story's play function reported an error, so this snapshot may not reflect the interaction. <error>
 ```
 
+### Focus and blur interactions
+
+Percy loads stories in a focused page, so `focus` and `blur` events fire as they do in a visible
+browser tab, and waits for the `play` function to finish before taking the snapshot. If the story
+keeps updating after the last awaited step (for example a save that starts on blur), wait for the
+final state in the `play` function, or set `waitForSelector` or `waitForTimeout` for that story:
+
+``` javascript
+SavesOnBlur.play = async ({ canvas, userEvent }) => {
+  await userEvent.click(canvas.getByRole('textbox'));
+  await userEvent.tab();
+  await canvas.findByText('Saved');
+};
+```
+
+To capture `:focus` styles as well, enable Percy's `enablePseudoClassSerialization` option.
+
 ## Upgrading
 
 Prior versions of the Storybook SDK were drastically different than the current version. The
