@@ -218,6 +218,9 @@ export async function* withPage(percy, url, callback, retry, args) {
         ].join('\n')
       ), ...args);
       try {
+        // headless pages are not focused by default, so `element.focus()` would not dispatch focus or
+        // blur events and stories that react to them would be captured in their initial state
+        yield page.session.send('Emulation.setFocusEmulationEnabled', { enabled: true });
         yield page.goto(url);
         return yield* yieldTo(callback(page));
       } catch (error) {
